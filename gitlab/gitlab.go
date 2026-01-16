@@ -205,7 +205,10 @@ func Get(conf *types.Conf) ([]types.Repo, bool) {
 		languages := types.GetMap(repo.Filter.Languages)
 
 		for _, org := range repo.IncludeOrgs {
-			group, _, err := client.Groups.GetGroup(org, &gitlab.GetGroupOptions{})
+			if !strings.Contains(org, "/") {
+				continue
+			}
+			group, _, err := client.Groups.GetGroup(org, &gitlab.GetGroupOptions{WithCustomAttributes: gitlab.Ptr(true)})
 			if err != nil {
 				sub.Error().
 					Msg(err.Error())
@@ -218,7 +221,10 @@ func Get(conf *types.Conf) ([]types.Repo, bool) {
 		}
 
 		for _, org := range repo.ExcludeOrgs {
-			group, _, err := client.Groups.GetGroup(org, &gitlab.GetGroupOptions{})
+			if !strings.Contains(org, "/") {
+				continue
+			}
+			group, _, err := client.Groups.GetGroup(org, &gitlab.GetGroupOptions{WithCustomAttributes: gitlab.Ptr(true)})
 			if err != nil {
 				sub.Error().
 					Msg(err.Error())
@@ -395,14 +401,51 @@ func Get(conf *types.Conf) ([]types.Repo, bool) {
 					gopt.Page = i
 				}
 			}
-			for k, gr := range gitlabgrouprepos {
-				for _, r := range gr {
-					if !inSlice[r.PathWithNamespace] {
-						sub.Debug().Str("repo-type", "group").Msg(r.WebURL)
-						if repo.Filter.ExcludeForks {
-							if r.ForkedFromProject != nil {
-								continue
-							}
+		}
+
+		if len(includeorgs) > 0 {
+			for orgPath := range includeorgs {
+				if !strings.Contains(orgPath, "/") {
+					continue
+				}
+
+				group, _, err := client.Groups.GetGroup(orgPath, &gitlab.GetGroupOptions{})
+				if err != nil {
+					sub.Error().Msg(err.Error())
+					continue
+				}
+
+				gopt := &gitlab.ListGroupProjectsOptions{}
+				i := 1
+				gopt.PerPage = 50
+				gopt.Page = i
+				for {
+					projects, _, err := client.Groups.ListGroupProjects(group.ID, gopt)
+					if err != nil {
+						sub.Error().Msg(err.Error())
+					}
+					if len(projects) == 0 {
+						break
+					}
+					splfullpath := strings.Split(group.FullPath, "/")
+					fullpath := path.Join(splfullpath...)
+					if _, ok := gitlabgrouprepos[fullpath]; !ok {
+						gitlabgrouprepos[fullpath] = []*gitlab.Project{}
+					}
+					gitlabgrouprepos[fullpath] = append(gitlabgrouprepos[fullpath], projects...)
+					i++
+					gopt.Page = i
+				}
+			}
+		}
+
+		for k, gr := range gitlabgrouprepos {
+			for _, r := range gr {
+				if !inSlice[r.PathWithNamespace] {
+					sub.Debug().Str("repo-type", "group").Msg(r.WebURL)
+					if repo.Filter.ExcludeForks {
+						if r.ForkedFromProject != nil {
+							continue
 						}
 						if repo.Filter.ExcludeArchived {
 							if r.Archived {
@@ -471,53 +514,7 @@ func Get(conf *types.Conf) ([]types.Repo, bool) {
 									})
 								}
 							}
-
-							continue
 						}
-						if exclude[r.Name] {
-							continue
-						}
-						if excludeorgs[r.Namespace.FullPath] {
-							continue
-						}
-
-						if len(include) == 0 {
-							if len(includeorgs) == 0 || includeorgs[r.Namespace.FullPath] {
-								if r.RepositoryAccessLevel != gitlab.DisabledAccessControl {
-									repos = append(repos, types.Repo{
-										Name:        r.Path,
-										URL:         r.HTTPURLToRepo,
-										SSHURL:      r.SSHURLToRepo,
-										Token:       token,
-										Origin:      repo,
-										Owner:       k,
-										Hoster:      types.GetHost(repo.URL),
-										Description: r.Description,
-										Private:     r.Visibility == gitlab.PrivateVisibility,
-										Issues:      GetIssues(r, client, repo),
-									})
-								}
-
-								if r.WikiEnabled && repo.Wiki {
-									if activeWiki(r, client, repo) {
-										httpURLToRepo := types.DotGitRx.ReplaceAllString(r.HTTPURLToRepo, ".wiki.git")
-										sshURLToRepo := types.DotGitRx.ReplaceAllString(r.SSHURLToRepo, ".wiki.git")
-										repos = append(repos, types.Repo{
-											Name:        r.Path + ".wiki",
-											URL:         httpURLToRepo,
-											SSHURL:      sshURLToRepo,
-											Token:       token,
-											Origin:      repo,
-											Owner:       k,
-											Hoster:      types.GetHost(repo.URL),
-											Description: r.Description,
-											Private:     r.Visibility == gitlab.PrivateVisibility,
-										})
-									}
-								}
-							}
-						}
-						inSlice[r.PathWithNamespace] = true
 					}
 				}
 			}

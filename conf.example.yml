@@ -127,9 +127,11 @@ source:
       excludeorgs: # this excludes repos from the organizations "foo" and "bar"
         - foo
         - bar
+        - bar/subgroup # you can also exclude specific subgroups
       includeorgs: # this includes repos from the organizations "foo1" and "bar1"
         - foo1
         - bar1
+        - bar1/subgroup # you can also include specific subgroups
       wiki: true # includes wiki too
       issues: true # back up issues, works only locally
       starred: true # includes the user's starred repositories too
