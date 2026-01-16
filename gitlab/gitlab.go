@@ -214,9 +214,44 @@ func Get(conf *types.Conf) ([]types.Repo, bool) {
 					Msg(err.Error())
 				continue
 			}
-			subgroups, _, err := client.Groups.ListSubGroups(group.ID, &gitlab.ListSubGroupsOptions{})
-			for _, sub := range subgroups {
-				includeorgs[sub.FullPath] = true
+
+			if repo.RecurseSubgroups {
+				queue := []*gitlab.Group{group}
+				for len(queue) > 0 {
+					g := queue[0]
+					queue = queue[1:]
+
+					subOpt := &gitlab.ListSubGroupsOptions{ListOptions: gitlab.ListOptions{PerPage: 50}}
+					page := 1
+					for {
+						subOpt.ListOptions.Page = page
+						subs, _, err := client.Groups.ListSubGroups(g.ID, subOpt)
+						if err != nil {
+							sub.Error().Msg(err.Error())
+							break
+						}
+						if len(subs) == 0 {
+							break
+						}
+						for _, sg := range subs {
+							if sg == nil {
+								continue
+							}
+							includeorgs[sg.FullPath] = true
+							queue = append(queue, sg)
+						}
+						page++
+					}
+				}
+			} else {
+				subgroups, _, err := client.Groups.ListSubGroups(group.ID, &gitlab.ListSubGroupsOptions{})
+				if err != nil {
+					sub.Error().Msg(err.Error())
+					continue
+				}
+				for _, sub := range subgroups {
+					includeorgs[sub.FullPath] = true
+				}
 			}
 		}
 
@@ -230,9 +265,44 @@ func Get(conf *types.Conf) ([]types.Repo, bool) {
 					Msg(err.Error())
 				continue
 			}
-			subgroups, _, err := client.Groups.ListSubGroups(group.ID, &gitlab.ListSubGroupsOptions{})
-			for _, sub := range subgroups {
-				excludeorgs[sub.FullPath] = true
+
+			if repo.RecurseSubgroups {
+				queue := []*gitlab.Group{group}
+				for len(queue) > 0 {
+					g := queue[0]
+					queue = queue[1:]
+
+					subOpt := &gitlab.ListSubGroupsOptions{ListOptions: gitlab.ListOptions{PerPage: 50}}
+					page := 1
+					for {
+						subOpt.ListOptions.Page = page
+						subs, _, err := client.Groups.ListSubGroups(g.ID, subOpt)
+						if err != nil {
+							sub.Error().Msg(err.Error())
+							break
+						}
+						if len(subs) == 0 {
+							break
+						}
+						for _, sg := range subs {
+							if sg == nil {
+								continue
+							}
+							excludeorgs[sg.FullPath] = true
+							queue = append(queue, sg)
+						}
+						page++
+					}
+				}
+			} else {
+				subgroups, _, err := client.Groups.ListSubGroups(group.ID, &gitlab.ListSubGroupsOptions{})
+				if err != nil {
+					sub.Error().Msg(err.Error())
+					continue
+				}
+				for _, sub := range subgroups {
+					excludeorgs[sub.FullPath] = true
+				}
 			}
 		}
 

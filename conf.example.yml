@@ -132,6 +132,7 @@ source:
         - foo1
         - bar1
         - bar1/subgroup # you can also include specific subgroups
+      recurse_subgroups: true # whether to recurse into subgroups when looking for repositories
       wiki: true # includes wiki too
       issues: true # back up issues, works only locally
       starred: true # includes the user's starred repositories too
